@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "grilled_chicken_burger.jpg",
+      "idiom": "universal",
+      "scale": "1x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}

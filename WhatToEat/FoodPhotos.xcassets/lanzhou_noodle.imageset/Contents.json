@@ -1,0 +1,13 @@
+{
+  "images": [
+    {
+      "filename": "lanzhou_noodle.jpg",
+      "idiom": "universal",
+      "scale": "1x"
+    }
+  ],
+  "info": {
+    "author": "xcode",
+    "version": 1
+  }
+}
