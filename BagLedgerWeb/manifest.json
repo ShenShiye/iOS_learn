@@ -1,0 +1,19 @@
+{
+  "name": "箱包小账",
+  "short_name": "箱包小账",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "zh-CN",
+  "background_color": "#f4f5ef",
+  "theme_color": "#114c45",
+  "icons": [
+    {
+      "src": "icons/icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "bag-ledger-web",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 8080 --bind 127.0.0.1",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "node --check state.js && node --check ledger.js && node --check storage.js && node --check views.js && node --check forms.js && node --check app.js && node --check sw.js"
+  },
+  "devDependencies": {
+    "prettier": "3.8.1"
+  }
+}

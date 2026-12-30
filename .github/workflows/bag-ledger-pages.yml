@@ -1,0 +1,41 @@
+name: Publish BagLedger Web
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'BagLedgerWeb/**'
+      - '.github/workflows/bag-ledger-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check JavaScript and assemble website
+        run: |
+          mkdir -p _site/icons
+          for file in BagLedgerWeb/*.js; do node --check "$file"; done
+          cp BagLedgerWeb/*.js BagLedgerWeb/index.html BagLedgerWeb/style.css BagLedgerWeb/manifest.json _site/
+          cp BagLedgerWeb/icons/icon.png _site/icons/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
