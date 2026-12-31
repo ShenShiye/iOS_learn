@@ -1,30 +1,35 @@
 <!doctype html>
 <html lang="zh-CN">
-  <meta charset="utf-8" /><meta
-    name="viewport"
-    content="width=device-width,initial-scale=1,viewport-fit=cover"
-  /><meta name="theme-color" content="#114c45" /><meta
-    name="apple-mobile-web-app-capable"
-    content="yes"
-  /><link rel="manifest" href="manifest.json" /><link
-    rel="apple-touch-icon"
-    href="icons/icon.png"
-  /><link rel="stylesheet" href="style.css" /><title>箱包小账</title>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#f5f4ee" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="apple-touch-icon" href="icons/icon.png" />
+    <link rel="stylesheet" href="style.css" />
+    <title>箱包小账</title>
+  </head>
   <body>
-    <header>
-      <img src="icons/icon.png" alt="" />
+    <header class="app-header">
+      <img src="icons/icon.png" alt="" width="52" height="52" />
       <div>
         <h1>箱包小账</h1>
-        <small id="status">本机账本 · 单人使用</small>
+        <small id="status">本机账本</small>
       </div>
-      <button id="demo">进入演示</button>
+      <button id="demo" type="button" disabled>进入演示</button>
     </header>
-    <main id="main"></main>
-    <nav id="nav"></nav>
-    <dialog id="dialog"><form id="form"></form></dialog>
+    <main id="main" aria-busy="true"><p class="empty">正在读取账本…</p></main>
+    <nav id="nav" aria-label="主导航"></nav>
+    <p class="toast" id="toast" role="status" hidden></p>
+    <dialog id="dialog" aria-labelledby="dialog-title"><form id="form"></form></dialog>
     <script src="state.js" defer></script>
     <script src="ledger.js" defer></script>
     <script src="storage.js" defer></script>
+    <script src="reports.js" defer></script>
     <script src="views.js" defer></script>
     <script src="forms.js" defer></script>
     <script src="app.js" defer></script>

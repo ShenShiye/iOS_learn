@@ -1,4 +1,4 @@
-const CACHE = "bag-ledger-v2";
+const CACHE = "bag-ledger-v3";
 const FILES = [
   "./",
   "index.html",
@@ -6,6 +6,7 @@ const FILES = [
   "state.js",
   "ledger.js",
   "storage.js",
+  "reports.js",
   "views.js",
   "forms.js",
   "app.js",
@@ -13,7 +14,13 @@ const FILES = [
   "icons/icon.png",
 ];
 self.addEventListener("install", (event) =>
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))),
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) =>
+        cache.addAll(FILES.map((path) => new Request(path, { cache: "reload" }))),
+      ),
+  ),
 );
 self.addEventListener("activate", (event) =>
   event.waitUntil(
@@ -35,6 +42,9 @@ self.addEventListener("fetch", (event) => {
   )
     return;
   event.respondWith(
-    caches.match(event.request).then((hit) => hit || fetch(event.request)),
+    caches
+      .open(CACHE)
+      .then((cache) => cache.match(event.request))
+      .then((hit) => hit || fetch(event.request)),
   );
 });

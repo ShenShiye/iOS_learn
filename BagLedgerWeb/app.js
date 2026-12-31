@@ -1,135 +1,208 @@
 "use strict";
 
-// 按钮事件分发与应用启动。数据读取失败时停止记账。
+function goTo(tab) {
+  page = tab;
+  inventoryAction = "";
+  inventoryFilter = "全部";
+  searchText = "";
+  returnsOnly = false;
+  historyKind = "";
+  historyQuery = "";
+  historyDate = "";
+}
 
 $("#demo").onclick = () => {
-  if (locked) return;
+  if (!ready || locked) return;
   demo = !demo;
   book = demo ? practice() : real;
-  page = "店铺";
+  goTo("店铺");
   render();
+  window.scrollTo(0, 0);
 };
 
-document.addEventListener("click", async (event) => {
-  const el = event.target.closest("button");
-  if (!el) return;
+async function toggleArchive(productId) {
+  const product = book.products.find((p) => p.id === productId);
+  if (stock(product.id).n !== 0) throw Error("库存清零后才能停用。");
+  if (
+    !product.archived &&
+    !confirm("停用后商品不会出现在日常库存里，流水会保留。确认停用？")
+  )
+    return;
+  locked = true;
   try {
-    if (el.dataset.tab) {
-      page = el.dataset.tab;
-      render();
-    }
-    if (el.dataset.product) {
-      const p = book.products.find((p) => p.id === el.dataset.product);
-      if (el.dataset.kind) move(p, el.dataset.kind);
-      else {
-        modal(
-          label(p),
-          ["销售", "进货", "盘点"]
-            .map(
-              (k) =>
-                `<button type="button" data-product="${p.id}" data-kind="${k}">${k}</button>`,
-            )
-            .join(" "),
-          async () => {},
-        );
-      }
-    }
-    if (el.dataset.entry) {
-      const e = book.entries.find((e) => e.id === el.dataset.entry),
-        p = book.products.find((p) => p.id === e.product);
-      if (e.void) {
-        alert("此记录已撤销。");
-        return;
-      }
-      modal(
-        "流水详情",
-        `<p>${esc(e.label)}</p><p>${esc(e.kind)} ${Math.abs(e.delta)} 件 · 单价 ${money(e.price)}</p>${e.kind === "销售" && left(e) > 0 ? `<button type="button" data-refund="${e.id}">退货（可退 ${left(e)} 件）</button>` : ""}${live().find((r) => r.product === e.product)?.id === e.id ? `<button type="button" data-void="${e.id}">撤销这笔账</button>` : ""}`,
-        async () => {},
+    const next = structuredClone(book);
+    next.products.find((p) => p.id === productId).archived = !product.archived;
+    await save(next);
+    $("#dialog").close();
+    notify(product.archived ? "商品已恢复" : "商品已停用");
+  } finally {
+    locked = false;
+  }
+}
+
+async function undo(entryId) {
+  const original = book.entries.find((e) => e.id === entryId);
+  if (live().find((e) => e.product === original.product)?.id !== entryId)
+    throw Error("只能撤销该规格最后一笔有效流水。");
+  const product = book.products.find((p) => p.id === original.product);
+  if (product.archived && stock(product.id).n - original.delta !== 0)
+    throw Error("请先恢复该商品，再撤销这笔流水。");
+  if (!confirm("撤销这笔流水并恢复库存与账目？")) return;
+  locked = true;
+  try {
+    const next = structuredClone(book);
+    const entry = next.entries.find((e) => e.id === entryId);
+    entry.void = true;
+    entry.voidBy = demo ? "练习" : staffName;
+    entry.voidDate = new Date().toISOString();
+    if (entry.kind === "进货") {
+      const purchase = next.entries.find(
+        (e) => e.product === product.id && !e.void && e.kind === "进货",
       );
+      if (purchase && product.buy === entry.price)
+        next.products.find((p) => p.id === product.id).buy = purchase.price;
     }
-    if (el.dataset.refund) {
-      const e = book.entries.find((e) => e.id === el.dataset.refund);
-      move(
-        book.products.find((p) => p.id === e.product),
-        "退货",
-        e,
-      );
-    }
-    if (el.dataset.void && confirm("撤销最后一笔有效流水并恢复库存？")) {
-      const next = structuredClone(book),
-        e = next.entries.find((e) => e.id === el.dataset.void);
-      if (live().find((r) => r.product === e.product)?.id !== e.id)
-        throw Error("只能撤销该规格最后一笔。");
-      e.void = true;
-      await save(next);
-      $("#dialog").close();
-    }
-    const a = el.dataset.action;
-    if (a === "add") add();
-    if (a === "reset" && confirm("重置练习记录？")) {
+    await save(next);
+    $("#dialog").close();
+    notify("已撤销，流水仍可查阅");
+  } finally {
+    locked = false;
+  }
+}
+
+function refund(entryId) {
+  const entry = book.entries.find((e) => e.id === entryId);
+  if (entry.kind !== "销售" || entry.void || left(entry) <= 0)
+    throw Error("此单没有可退数量。");
+  move(
+    book.products.find((p) => p.id === entry.product),
+    "退货",
+    entry,
+  );
+}
+
+function runAction(action) {
+  if (action === "add") return editProduct();
+  if (action === "restore") return $("#restore").click();
+  if (action === "csv" || action === "entries-csv")
+    return exportCsv(action === "entries-csv");
+  if (action === "backup") {
+    return download(
+      (demo ? "演示-" : "") + "箱包小账-" + dayKey(new Date()) + ".json",
+      JSON.stringify({ format: "bag-ledger-web-1", book }),
+      "application/json",
+    );
+  }
+  if (action === "staff") {
+    const name = $("#staff").value.trim();
+    localStorage.setItem("bag-ledger-staff", name);
+    staffName = name;
+    notify("经手人已保存");
+    return;
+  }
+  if (action === "reset" && demo) {
+    if (confirm("清空练习记录并恢复示例商品？")) {
       book = practice();
+      goTo("店铺");
       render();
     }
-    if (["销售", "进货", "盘点"].includes(a)) {
-      page = "库存";
+    return;
+  }
+  if (action === "退货") {
+    goTo("流水");
+    returnsOnly = true;
+  } else if (action === "low" || movementKinds.includes(action)) {
+    goTo("库存");
+    if (action === "low") inventoryFilter = "待补货";
+    else inventoryAction = action;
+  } else return;
+  render();
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("button");
+  if (!button || !ready || locked || button.disabled) return;
+  const data = button.dataset;
+  const product = (key) => book.products.find((p) => p.id === key);
+  try {
+    if (data.tab) {
+      goTo(data.tab);
       render();
-      $("#main").insertAdjacentHTML(
-        "afterbegin",
-        `<div class="notice">选择商品办理${a}</div>`,
-      );
-      $("#products").innerHTML = productRows(book.products, a);
-      $("#search").oninput = (e) =>
-        ($("#products").innerHTML = productRows(
-          book.products.filter((p) => label(p).includes(e.target.value)),
-          a,
-        ));
-    }
-    if (a === "退货") {
-      page = "流水";
+      window.scrollTo(0, 0);
+    } else if (data.filter) {
+      inventoryFilter = data.filter;
+      document.querySelectorAll("[data-filter]").forEach((option) => {
+        option.setAttribute("aria-pressed", String(option === button));
+      });
+      renderProducts();
+    } else if (data.period) {
+      reportPeriod = data.period;
+      selectedDay = "";
       render();
-      $("#main").innerHTML =
-        "<h2>选择原销售单退货</h2>" +
-        entryRows(live().filter((e) => e.kind === "销售" && left(e) > 0));
-    }
-    if (a === "backup")
-      download(
-        (demo ? "演示-" : "") +
-          "箱包小账-" +
-          new Date().toISOString().slice(0, 10) +
-          ".json",
-        JSON.stringify({ format: "bag-ledger-web-1", book }),
-        "application/json",
-      );
-    if (a === "csv") {
-      const cell = (v) =>
-        '"' +
-        String(v)
-          .replace(/^[=+@-]/, "'$&")
-          .replaceAll('"', '""') +
-        '"';
-      download(
-        "库存.csv",
-        "\ufeff" +
-          [
-            ["品名", "款号", "颜色", "尺寸", "库存", "售价"],
-            ...book.products.map((p) => [
-              p.name,
-              p.code,
-              p.color,
-              p.size,
-              stock(p.id).n,
-              p.price / 100,
-            ]),
-          ]
-            .map((r) => r.map(cell).join(","))
-            .join("\r\n"),
-        "text/csv",
-      );
+      $("[data-period='" + reportPeriod + "']").focus();
+    } else if (data.chartDay) {
+      selectedDay = data.chartDay;
+      renderReport();
+      document
+        .querySelector(
+          `[data-chart-day="${selectedDay}"][data-chart-key="${data.chartKey}"]`,
+        )
+        ?.focus({ preventScroll: true });
+    } else if (data.action) {
+      runAction(data.action);
+    } else if (data.edit || data.copy) {
+      editProduct(product(data.edit || data.copy), Boolean(data.copy));
+    } else if (data.archive) {
+      await toggleArchive(data.archive);
+    } else if (data.product) {
+      const item = product(data.product);
+      if (data.kind) move(item, data.kind);
+      else itemDetail(item);
+    } else if (data.refund || data.directRefund) {
+      refund(data.refund || data.entry);
+    } else if (data.entry) {
+      receipt(book.entries.find((e) => e.id === data.entry));
+    } else if (data.void) {
+      await undo(data.void);
     }
   } catch (e) {
     alert(e.message);
   }
 });
+
+$("#dialog").addEventListener("cancel", (event) => {
+  if (locked) event.preventDefault();
+});
+
+let offlineMessage = "正在检查离线缓存…";
+
+function updateOfflineStatus(message = offlineMessage) {
+  offlineMessage = message;
+  if ($("#offline")) $("#offline").textContent = message;
+}
+
+function registerOffline() {
+  if (!("serviceWorker" in navigator)) {
+    updateOfflineStatus("此浏览器环境不支持离线安装。");
+    return;
+  }
+  navigator.serviceWorker
+    .register("sw.js")
+    .then(async (registration) => {
+      await navigator.serviceWorker.ready;
+      updateOfflineStatus("离线资源已准备好。");
+      const announce = () => {
+        if (registration.waiting && navigator.serviceWorker.controller)
+          updateOfflineStatus("已有新版。退出应用并关闭旧页面，再重新打开即可更新。");
+      };
+      announce();
+      registration.addEventListener("updatefound", () => {
+        registration.installing?.addEventListener("statechange", announce);
+      });
+    })
+    .catch(() => updateOfflineStatus("离线缓存未完成。请联网重新打开。"));
+}
 
 (async () => {
   try {
@@ -142,13 +215,20 @@ document.addEventListener("click", async (event) => {
       revision = data.revision;
       book = real;
     }
+    try {
+      staffName = localStorage.getItem("bag-ledger-staff") ?? "";
+    } catch {
+      staffName = "";
+    }
+    ready = true;
     render();
-    navigator.storage?.persist?.();
-    if ("serviceWorker" in navigator)
-      navigator.serviceWorker.register("sw.js").catch(() => {});
+    navigator.storage?.persist?.().catch(() => {});
   } catch (e) {
     $("#main").innerHTML =
       '<div class="notice">读取账本失败，已停止记账。请勿清除网站数据。</div>';
     console.error(e);
+  } finally {
+    $("#main").setAttribute("aria-busy", "false");
+    registerOffline();
   }
 })();

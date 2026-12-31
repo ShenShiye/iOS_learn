@@ -7,9 +7,23 @@ function live() {
 }
 
 function stock(pid) {
-  return live()
-    .filter((e) => e.product === pid)
-    .reduce((s, e) => ({ n: s.n + e.delta, v: s.v + e.value }), { n: 0, v: 0 });
+  return stocks().get(pid) ?? { n: 0, v: 0 };
+}
+
+let stockSource;
+let stockTotals;
+
+function stocks() {
+  if (stockSource === book) return stockTotals;
+  stockTotals = new Map();
+  for (const e of live()) {
+    const total = stockTotals.get(e.product) ?? { n: 0, v: 0 };
+    total.n += e.delta;
+    total.v += e.value;
+    stockTotals.set(e.product, total);
+  }
+  stockSource = book;
+  return stockTotals;
 }
 
 function cost(s, n) {
@@ -56,7 +70,19 @@ function entry(p, kind, delta, price, value, note, original) {
     date: new Date().toISOString(),
     original: original || null,
     void: false,
+    staff: demo ? "练习" : staffName,
   };
+}
+
+function photoSource(photo) {
+  return typeof photo === "string" &&
+    /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(photo)
+    ? photo
+    : "";
+}
+
+function validId(value) {
+  return typeof value === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(value);
 }
 
 function validate(b) {
@@ -72,7 +98,8 @@ function validate(b) {
     keys = new Set();
   for (const p of b.products) {
     if (
-      typeof p.id !== "string" ||
+      !p ||
+      !validId(p.id) ||
       ids.has(p.id) ||
       !["name", "code", "color", "size"].every((k) => typeof p[k] === "string") ||
       !p.name.trim() ||
@@ -82,7 +109,9 @@ function validate(b) {
       ) ||
       p.price > 99999999 ||
       p.buy > 99999999 ||
-      p.threshold > 99999
+      p.threshold > 99999 ||
+      (p.photo != null && !photoSource(p.photo)) ||
+      (p.archived != null && typeof p.archived !== "boolean")
     )
       throw Error("商品资料无效。");
     const key = JSON.stringify(
@@ -92,14 +121,15 @@ function validate(b) {
     keys.add(key);
     ids.add(p.id);
   }
-  let sums = {},
+  const sums = Object.create(null),
     seen = new Set(),
-    sales = {},
-    returns = {};
+    sales = Object.create(null),
+    returns = Object.create(null);
   for (const e of [...b.entries].reverse()) {
     if (
+      !e ||
       !ids.has(e.product) ||
-      typeof e.id !== "string" ||
+      !validId(e.id) ||
       seen.has(e.id) ||
       !["进货", "销售", "退货", "盘点"].includes(e.kind) ||
       !["delta", "price", "value"].every((k) => Number.isSafeInteger(e[k])) ||
@@ -152,6 +182,8 @@ function validate(b) {
       throw Error("库存不一致。");
     sums[e.product] = s;
   }
+  if (b.products.some((p) => p.archived && (sums[p.id]?.n ?? 0) !== 0))
+    throw Error("停用商品仍有库存。");
   return b;
 }
 
@@ -161,12 +193,39 @@ function practice() {
     ["云朵旅行箱", "L208", "奶油白", "20寸", 29900, 17500, 8],
     ["轻旅双肩包", "B106", "松石绿", "大号", 13900, 7600, 2],
     ["复古手提包", "H302", "焦糖棕", "中号", 19900, 11000, 4],
-  ].forEach(([name, code, color, size, price, buy, n]) => {
-    let p = { id: id(), name, code, color, size, price, buy, threshold: 2 };
+  ].forEach(([name, code, color, size, price, buy, n], index) => {
+    const p = {
+      id: id(),
+      name,
+      code,
+      color,
+      size,
+      price,
+      buy,
+      threshold: 2,
+      category: categories[index],
+      supplier: "演示供货商",
+    };
     b.products.push(p);
-    b.entries.unshift(entry(p, "进货", n, buy, n * buy, "演示进货"));
+    const purchase = entry(p, "进货", n, buy, n * buy, "演示进货");
+    purchase.date = practiceDate(6);
+    b.entries.unshift(purchase);
+    const sold = index === 0 ? 2 : 1;
+    const sale = entry(p, "销售", -sold, price, -sold * buy, "演示销售");
+    sale.date = practiceDate([0, 2, 4][index]);
+    b.entries.unshift(sale);
+    if (index === 2) {
+      const refund = entry(p, "退货", 1, price, buy, "演示退货", sale.id);
+      refund.date = practiceDate(1);
+      b.entries.unshift(refund);
+    }
   });
-  const p = b.products[0];
-  b.entries.unshift(entry(p, "销售", -2, p.price, -2 * p.buy, "演示销售"));
+  b.entries.sort((a, b) => b.date.localeCompare(a.date));
   return b;
+}
+
+function practiceDate(daysAgo) {
+  const date = new Date();
+  date.setDate(date.getDate() - daysAgo);
+  return date.toISOString();
 }
