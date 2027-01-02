@@ -191,10 +191,10 @@ enum SportsFeed {
         }
     }
 
-    static func parse(_ data: Data, source: FeedSource, match: MatchIndex? = nil) throws -> [Story] {
+    static func parse(_ data: Data, source: FeedSource, match: MatchIndex? = nil, fanMode: Bool = false) throws -> [Story] {
         if source == .market { return try MarketRSS.read(data) }
         // The public archives contain thousands of entries. Only scan the recent section.
-        let html = String(decoding: data.prefix(match == nil ? 520_000 : data.count), as: UTF8.self)
+        let html = String(decoding: data.prefix(match == nil && !fanMode ? 520_000 : data.count), as: UTF8.self)
         let rows = Web.matches(#"<li data-label="([^"]*)">\s*<span class="articleTitle"><a [^>]*?href="(?:https:)?//news\.zhibo8\.com/((?:zuqiu|nba)/[\d-]+/[a-z0-9_-]+\.htm)"[^>]*>(.*?)</a></span>\s*<span class="source">(.*?)</span>\s*<span class="postTime">([^<]+)</span>"#, html)
         let clock = Web.chinaClock()
         var result: [Story] = []
@@ -203,6 +203,10 @@ enum SportsFeed {
         var sides: [MatchIndex.Side: Int] = [:]
         let categories = League.channels.filter { $0.source == source }
         for fields in rows {
+            if fanMode {
+                try Task.checkCancellation()
+                if !FanReport.relevant(tags: fields[0], title: fields[2], path: fields[1]) { continue }
+            }
             if let match {
                 try Task.checkCancellation()
                 guard (match.left + match.right).contains(where: { fields[0].contains($0) || fields[2].contains($0) }) else { continue }
@@ -210,7 +214,9 @@ enum SportsFeed {
             let tags = fields[0].split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) }
             let leagues = categories.filter { tags.contains($0.rawValue) }
             let side = match?.side(tags: tags, title: fields[2])
-            if match != nil {
+            if fanMode {
+                guard !leagues.isEmpty else { continue }
+            } else if match != nil {
                 guard let side, sides[side, default: 0] < 16 else { continue }
             } else if !leagues.contains(where: { counts[$0, default: 0] < 40 }) { continue }
             guard !tags.contains(where: { ["足彩","彩经","竞彩"].contains($0) }),
@@ -220,6 +226,7 @@ enum SportsFeed {
             guard !title.isEmpty else { continue }
             result.append(Story(url: url, title: title, date: date, source: source,
                                 tags: tags, credit: Web.plain(fields[3])))
+            if fanMode { continue }
             if let side {
                 sides[side, default: 0] += 1
                 continue

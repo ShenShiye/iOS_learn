@@ -29,6 +29,7 @@ struct Root: View {
         TabView(selection: $tab) {
             Tab("看台", systemImage: "rectangle.grid.2x2", value: 0) { Stands() }
             Tab("赛程", systemImage: "calendar", value: 1) { Matchday(active: tab == 1) }
+            Tab("球迷", systemImage: "sportscourt", value: 3) { FanHub(active: tab == 3) }
             Tab("我的", systemImage: "bookmark", value: 2) { Library() }
         }
         .sheet(item: $desk.current) { item in StoryReader(item: item) }

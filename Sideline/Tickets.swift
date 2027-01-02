@@ -21,8 +21,12 @@ struct MatchIndex: Sendable {
 
     init(_ game: Fixture) {
         self.game = game
-        left = Self.aliases.first { $0.contains(game.left) } ?? [game.left]
-        right = Self.aliases.first { $0.contains(game.right) } ?? [game.right]
+        left = Self.names(for: game.left)
+        right = Self.names(for: game.right)
+    }
+
+    static func names(for team: String) -> [String] {
+        aliases.first { $0.contains(team) } ?? [team]
     }
 
     func side(tags: [String], title: String) -> Side? {
@@ -66,6 +70,8 @@ struct MatchIndex: Sendable {
 actor MatchArchive {
     static let shared = MatchArchive()
     private var pages: [FeedSource: Data] = [:]
+
+    func fanPages() -> [FeedSource: Data] { pages }
 
     func remember(_ data: Data, from source: FeedSource) {
         if source != .market { pages[source] = data }
